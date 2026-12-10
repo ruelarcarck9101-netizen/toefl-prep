@@ -1,4 +1,4 @@
-import { escapeHtml, isCorrectAnswer, renderReadingWorkspace } from './reader.js';
+import { escapeHtml, isCorrectAnswer, isAnswerComplete, renderReadingWorkspace } from './reader.js';
 import { renderListeningWorkspace } from './listener.js';
 import { renderWritingWorkspace } from './writer.js';
 import { renderExamView } from './exam.js';
@@ -114,8 +114,7 @@ function getTaskProgress(task) {
   let done = 0, wrong = 0;
   for (const q of qs) {
     const a = progress.answers?.[q.id];
-    const has = q.type === 'multi' ? Array.isArray(a?.chosen) && a.chosen.length === 3 : Boolean(a?.chosen);
-    if (has) {
+    if (isAnswerComplete(q, a?.chosen)) {
       done += 1;
       if (!isCorrectAnswer(q, a.chosen)) wrong += 1;
     }
@@ -194,7 +193,7 @@ function renderSidebar() {
 }
 
 function recordAnswer(task, q, chosen) {
-  const complete = q.type === 'multi' ? Array.isArray(chosen) && chosen.length === 3 : Boolean(chosen);
+  const complete = isAnswerComplete(q, chosen);
   const ok = complete ? isCorrectAnswer(q, chosen) : false;
   progress.answers[q.id] = { chosen, correct: ok, taskId: task.id, ts: Date.now() };
 
@@ -323,7 +322,7 @@ function renderPracticeView() {
         renderSidebar();
       },
     });
-  } else if (['academic_talk', 'conversation', 'response'].includes(task.category)) {
+  } else if (['academic_talk', 'conversation', 'response', 'long_conversation', 'long_lecture'].includes(task.category)) {
     activeController = renderListeningWorkspace(elWorkspace, task, commonCtx);
   } else {
     activeController = renderReadingWorkspace(elWorkspace, task, commonCtx);
@@ -423,8 +422,7 @@ function renderStatsView() {
   for (const it of bank.items) {
     for (const q of it.questions || []) {
       const a = progress.answers?.[q.id];
-      const has = q.type === 'multi' ? Array.isArray(a?.chosen) && a.chosen.length === 3 : Boolean(a?.chosen);
-      if (has) {
+      if (isAnswerComplete(q, a?.chosen)) {
         answered += 1;
         if (isCorrectAnswer(q, a.chosen)) correct += 1;
       }
@@ -444,8 +442,7 @@ function renderStatsView() {
         for (const q of it.questions || []) {
           tot += 1;
           const a = progress.answers?.[q.id];
-          const has = q.type === 'multi' ? Array.isArray(a?.chosen) && a.chosen.length === 3 : Boolean(a?.chosen);
-          if (has) {
+          if (isAnswerComplete(q, a?.chosen)) {
             dn += 1;
             if (isCorrectAnswer(q, a.chosen)) cor += 1;
           }
@@ -675,7 +672,7 @@ function bindGlobalEvents() {
     if (['A', 'B', 'C', 'D'].includes(key) && activeController?.getFocusedQuestion) {
       const q = activeController.getFocusedQuestion();
       const task = taskMap().get(activeTaskId);
-      if (q && task && q.type !== 'multi') {
+      if (q && task && q.type !== 'multi' && q.type !== 'table') {
         recordAnswer(task, q, key);
         if (activeController.refresh) activeController.refresh();
         renderSidebar();

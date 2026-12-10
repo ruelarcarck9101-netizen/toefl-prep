@@ -12,12 +12,28 @@ export function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+export function isAnswerComplete(q, chosen) {
+  if (q.type === 'multi') {
+    const need = Array.isArray(q.answer) ? q.answer.length : 3;
+    return Array.isArray(chosen) && chosen.length === need;
+  }
+  if (q.type === 'table') {
+    const rows = (q.rows || []).length;
+    return Array.isArray(chosen) && chosen.length === rows && chosen.every(Boolean);
+  }
+  return Boolean(chosen);
+}
+
 export function isCorrectAnswer(q, chosen) {
   if (q.type === 'multi') {
     if (!Array.isArray(chosen) || !Array.isArray(q.answer)) return false;
     const a = [...chosen].sort().join(',');
     const b = [...q.answer].sort().join(',');
     return a === b;
+  }
+  if (q.type === 'table') {
+    if (!Array.isArray(chosen) || !Array.isArray(q.answer) || chosen.length !== q.answer.length) return false;
+    return q.answer.every((val, i) => chosen[i] === val);
   }
   return chosen === q.answer;
 }

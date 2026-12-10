@@ -1,4 +1,4 @@
-import { escapeHtml, isCorrectAnswer, toRelAsset } from './reader.js';
+import { escapeHtml, isCorrectAnswer, isAnswerComplete, toRelAsset } from './reader.js';
 
 function fmtTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
@@ -172,16 +172,31 @@ export function renderListeningWorkspace(container, task, ctx) {
   split.append(leftPane, rightPane);
   container.appendChild(split);
 
-  // Main audio player for Talk / Conversation (persisted across re-renders!)
+  // Main audio player for Talk / Conversation / Long Lecture / Long Conversation
   let mainPlayer = null;
   if (task.audio) {
+    const labelMap = {
+      academic_talk: '短篇学术讲座原声',
+      conversation: '短对话原声',
+      long_conversation: '长对话原声（课程作业）',
+      long_lecture: '长篇学术讲座原声（天文/环境生态）',
+    };
     mainPlayer = createAudioPlayer(task.audio, {
       singlePlayLock,
       allowUnlock,
-      label: task.category === 'academic_talk' ? '学术讲座原声' : '对话原声',
+      label: labelMap[task.category] || '听力原声',
     });
     activePlayers.push(mainPlayer);
   }
+
+  // Inline replay audio snippet player (shared single instance for KMF question stems/replays)
+  const replayAudioEl = document.createElement('audio');
+  replayAudioEl.preload = 'none';
+  let activeReplayBtn = null;
+  replayAudioEl.addEventListener('ended', () => {
+    if (activeReplayBtn) activeReplayBtn.textContent = '▶ 听题干 / 重听片段';
+    activeReplayBtn = null;
+  });
 
   // Per-question inline audio players for Response tasks
   const respPlayers = new Map();
@@ -289,7 +304,11 @@ export function renderListeningWorkspace(container, task, ctx) {
     if (showScript) {
       const box = document.createElement('div');
       box.className = 'transcript-box';
-      box.innerHTML = (task.transcript || []).map((p) => `<p>${escapeHtml(p)}</p>`).join('');
+      box.innerHTML = (task.transcript || []).map((p) => {
+        const m = /^([A-Z][A-Z\s]{1,24}:)\s*(.*)$/.exec(p);
+        if (m) return `<p><strong>${escapeHtml(m[1])}</strong> ${escapeHtml(m[2])}</p>`;
+        return `<p>${escapeHtml(p)}</p>`;
+      }).join('');
       leftPane.appendChild(box);
     } else {
       const placeholder = document.createElement('div');
@@ -307,7 +326,8 @@ export function renderListeningWorkspace(container, task, ctx) {
     task.questions.forEach((q, idx) => {
       const rec = answersMap[q.id];
       const chosen = rec?.chosen;
-      const showGrade = gradingMode === 'instant' ? Boolean(chosen) : submitted;
+      const done = isAnswerComplete(q, chosen);
+      const showGrade = gradingMode === 'instant' ? done : submitted;
       const ok = showGrade ? isCorrectAnswer(q, chosen) : false;
 
       const card = document.createElement('div');
@@ -321,6 +341,28 @@ export function renderListeningWorkspace(container, task, ctx) {
       head.className = 'q-head';
       const stemText = task.mode === 'image' ? q.stem : `Q${q.num}. ${q.stem}`;
       head.innerHTML = `<div class="q-stem">${escapeHtml(stemText)}</div>`;
+      if (q.replayAudio) {
+        const rbtn = document.createElement('button');
+        rbtn.type = 'button';
+        rbtn.className = 'btn';
+        rbtn.style.cssText = 'padding:4px 9px;font-size:var(--text-sm);flex-shrink:0;';
+        rbtn.textContent = '▶ 听题干 / 重听片段';
+        rbtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (activeReplayBtn === rbtn && !replayAudioEl.paused) {
+            replayAudioEl.pause();
+            rbtn.textContent = '▶ 听题干 / 重听片段';
+            activeReplayBtn = null;
+            return;
+          }
+          if (activeReplayBtn) activeReplayBtn.textContent = '▶ 听题干 / 重听片段';
+          replayAudioEl.src = toRelAsset(q.replayAudio);
+          replayAudioEl.play().catch(() => {});
+          rbtn.textContent = '■ 停止片段';
+          activeReplayBtn = rbtn;
+        });
+        head.appendChild(rbtn);
+      }
       card.appendChild(head);
 
       // Attach per-question audio player for Response
@@ -330,33 +372,101 @@ export function renderListeningWorkspace(container, task, ctx) {
         card.appendChild(rp.el);
       }
 
-      const optsWrap = document.createElement('div');
-      const isCompact = task.mode === 'image' && q.options.length === 4 && q.options.every((o) => o.length === 1);
-      optsWrap.className = isCompact ? 'opt-grid-4' : 'opt-list';
-
-      q.options.forEach((optText, oi) => {
-        const letter = isCompact ? optText : (optText.match(/^([A-D])\b/)?.[1] || String.fromCharCode(65 + oi));
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'opt-btn';
-        btn.textContent = optText;
-        const isSel = chosen === letter;
-
-        if (showGrade) {
-          if (q.answer === letter) btn.classList.add('correct');
-          else if (isSel) btn.classList.add('wrong');
-        } else if (isSel) {
-          btn.classList.add('selected');
+      if (q.type === 'table') {
+        const cols = q.columns || ['Yes', 'No'];
+        const curArr = Array.isArray(chosen) ? [...chosen] : new Array((q.rows || []).length).fill('');
+        const tbl = document.createElement('table');
+        tbl.className = 'data-table';
+        tbl.style.marginBottom = '4px';
+        tbl.innerHTML = `
+          <thead><tr><th>条目</th>${cols.map((c) => `<th style="text-align:center;width:78px;">${escapeHtml(c)}</th>`).join('')}</tr></thead>
+          <tbody></tbody>
+        `;
+        const tbody = tbl.querySelector('tbody');
+        (q.rows || []).forEach((rowTxt, ri) => {
+          const tr = document.createElement('tr');
+          const td0 = document.createElement('td');
+          td0.textContent = rowTxt;
+          tr.appendChild(td0);
+          cols.forEach((colLabel, ci) => {
+            const letter = String.fromCharCode(65 + ci);
+            const td = document.createElement('td');
+            td.style.textAlign = 'center';
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'opt-btn';
+            b.style.cssText = 'justify-content:center;padding:5px 8px;font-weight:700;';
+            b.textContent = colLabel;
+            const isSel = curArr[ri] === letter;
+            if (showGrade) {
+              if (q.answer[ri] === letter) b.classList.add('correct');
+              else if (isSel) b.classList.add('wrong');
+            } else if (isSel) {
+              b.classList.add('selected');
+            }
+            b.addEventListener('click', (e) => {
+              e.stopPropagation();
+              activeQIdx = idx;
+              const next = [...curArr];
+              next[ri] = letter;
+              onSelectAnswer(q, next);
+            });
+            td.appendChild(b);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        card.appendChild(tbl);
+      } else {
+        if (q.type === 'multi') {
+          const need = Array.isArray(q.answer) ? q.answer.length : 2;
+          const cnt = Array.isArray(chosen) ? chosen.length : 0;
+          const tip = document.createElement('div');
+          tip.style.cssText = 'font-size:var(--text-sm);color:var(--ink-muted);margin-bottom:8px;font-variant-numeric:tabular-nums;';
+          tip.textContent = `多选题：请选择 ${need} 项（已选 ${cnt} / ${need}）`;
+          card.appendChild(tip);
         }
 
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          activeQIdx = idx;
-          onSelectAnswer(q, letter);
+        const optsWrap = document.createElement('div');
+        const isCompact = task.mode === 'image' && q.options.length === 4 && q.options.every((o) => o.length === 1);
+        optsWrap.className = isCompact ? 'opt-grid-4' : 'opt-list';
+
+        q.options.forEach((optText, oi) => {
+          const letter = isCompact ? optText : (optText.match(/^([A-F])\b/)?.[1] || String.fromCharCode(65 + oi));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'opt-btn';
+          btn.textContent = optText;
+          const isSel = q.type === 'multi'
+            ? Array.isArray(chosen) && chosen.includes(letter)
+            : chosen === letter;
+
+          if (showGrade) {
+            const isTrueOpt = q.type === 'multi' ? q.answer.includes(letter) : q.answer === letter;
+            if (isTrueOpt) btn.classList.add('correct');
+            else if (isSel) btn.classList.add('wrong');
+          } else if (isSel) {
+            btn.classList.add('selected');
+          }
+
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            activeQIdx = idx;
+            if (q.type === 'multi') {
+              const need = Array.isArray(q.answer) ? q.answer.length : 2;
+              const cur = Array.isArray(chosen) ? [...chosen] : [];
+              const pos = cur.indexOf(letter);
+              if (pos >= 0) cur.splice(pos, 1);
+              else if (cur.length < need) cur.push(letter);
+              onSelectAnswer(q, cur.sort());
+            } else {
+              onSelectAnswer(q, letter);
+            }
+          });
+          optsWrap.appendChild(btn);
         });
-        optsWrap.appendChild(btn);
-      });
-      card.appendChild(optsWrap);
+        card.appendChild(optsWrap);
+      }
 
       if (q.spoken && (showGrade || showScript)) {
         const sp = document.createElement('div');
@@ -368,7 +478,10 @@ export function renderListeningWorkspace(container, task, ctx) {
       if (showGrade) {
         const fb = document.createElement('div');
         fb.className = 'q-feedback';
-        fb.innerHTML = `<span class="${ok ? 'fb-ok' : 'fb-err'}">${ok ? `回答正确（${q.answer}）` : `回答错误 · 正确答案：${q.answer}`}</span>`;
+        const ansStr = q.type === 'table'
+          ? q.answer.map((l, i) => `${i + 1}:${(q.columns || ['Yes', 'No'])[l.charCodeAt(0) - 65] || l}`).join(' / ')
+          : (Array.isArray(q.answer) ? q.answer.join(' / ') : q.answer);
+        fb.innerHTML = `<span class="${ok ? 'fb-ok' : 'fb-err'}">${ok ? `回答正确（${ansStr}）` : `回答错误 · 正确答案：${ansStr}`}</span>`;
         if (q.note) fb.innerHTML += `<span class="fb-note">${escapeHtml(q.note)}</span>`;
         card.appendChild(fb);
       }
@@ -379,7 +492,7 @@ export function renderListeningWorkspace(container, task, ctx) {
     rightPane.appendChild(qList);
 
     if (!hideActions) {
-      const answeredCount = task.questions.filter((q) => Boolean(answersMap[q.id]?.chosen)).length;
+      const answeredCount = task.questions.filter((q) => isAnswerComplete(q, answersMap[q.id]?.chosen)).length;
       const correctCount = task.questions.filter((q) => isCorrectAnswer(q, answersMap[q.id]?.chosen)).length;
       const bar = document.createElement('div');
       bar.className = 'submit-bar';
@@ -409,6 +522,8 @@ export function renderListeningWorkspace(container, task, ctx) {
     },
     destroy() {
       activePlayers.forEach((p) => p.destroy());
+      replayAudioEl.pause();
+      replayAudioEl.src = '';
     },
     getFocusedQuestion() {
       return task.questions[activeQIdx];

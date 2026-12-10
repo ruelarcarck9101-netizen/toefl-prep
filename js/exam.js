@@ -39,7 +39,9 @@ function buildExamBlueprint(bank) {
   };
 
   const pickedConv = pickRandom(items.filter((x) => x.category === 'conversation'), 1);
+  const pickedLongConv = pickRandom(items.filter((x) => x.priority === 'P2-D'), 1);
   const pickedTalk = pickRandom(items.filter((x) => x.category === 'academic_talk'), 1);
+  const pickedLongLec = pickRandom(items.filter((x) => x.priority === 'P2-C'), 1);
 
   return {
     part1: [
@@ -53,7 +55,9 @@ function buildExamBlueprint(bank) {
     part2: [
       { label: 'Response 4句', pts: 8, task: resp4Task },
       { label: '短对话', pts: 4, task: pickedConv[0] },
-      { label: '短学术讲座', pts: 8, task: pickedTalk[0] },
+      ...(pickedLongConv[0] ? [{ label: '长对话(课程作业)', pts: 10, task: pickedLongConv[0] }] : []),
+      { label: '短讲座', pts: 8, task: pickedTalk[0] },
+      ...(pickedLongLec[0] ? [{ label: '长讲座(天文/生态)', pts: 12, task: pickedLongLec[0] }] : []),
     ],
   };
 }
@@ -91,7 +95,7 @@ export function renderExamView(container, bank, progress, onCommitExam) {
           <div class="kpi-strip">
             <div class="kpi-cell"><div class="kpi-val">60 分钟</div><div class="kpi-label">上半场：阅读 45 分 + 写作 15 分</div></div>
             <div class="kpi-cell"><div class="kpi-val">单遍锁定</div><div class="kpi-label">下半场：雨课堂原声不可回放</div></div>
-            <div class="kpi-cell"><div class="kpi-val">80 分</div><div class="kpi-label">本机实测满分（不含网站长听力 20 分）</div></div>
+            <div class="kpi-cell"><div class="kpi-val">100 分</div><div class="kpi-label">100% 完整考纲（含网站长阅读与长听力）</div></div>
             <div class="kpi-cell"><div class="kpi-val">${(progress.examHistory || []).length} 次</div><div class="kpi-label">历史模考归档记录</div></div>
           </div>
 
@@ -100,7 +104,7 @@ export function renderExamView(container, bank, progress, onCommitExam) {
             <tbody>
               <tr><td>上半场 · 阅读</td><td>2 篇 Daily Life（5 题）+ 2 篇短学术（10 题）+ 1 篇考满分易/中考古历史长篇（10 题）</td><td>45 分</td><td>整卷交卷判分，不提前泄答案</td></tr>
               <tr><td>上半场 · 写作</td><td>1 道 Academic Discussion（≥100 词）</td><td>15 分</td><td>实时计词，交卷后对照高分范文</td></tr>
-              <tr><td>下半场 · 听力</td><td>4 句 Response + 1 段短对话 + 1 段短讲座（均带原声音频）</td><td>20 分</td><td>第 60 分钟强切进入，音频强制单遍锁死</td></tr>
+              <tr><td>下半场 · 听力</td><td>4 句 Response + 1 短 1 长对话（课程作业）+ 1 短 1 长讲座（天文/环境生态）</td><td>40 分</td><td>第 60 分钟强切进入，音频强制单遍锁死</td></tr>
             </tbody>
           </table>
 
@@ -237,7 +241,7 @@ export function renderExamView(container, bank, progress, onCommitExam) {
         <p class="page-lead">所有本次答错的客观题已自动收入「错题本」，写作草稿已同步归档。</p>
 
         <div class="kpi-strip">
-          <div class="kpi-cell"><div class="kpi-val">${res.objScore} / ${res.objTotal}</div><div class="kpi-label">客观题实测得分（阅读45 + 短听力20）</div></div>
+          <div class="kpi-cell"><div class="kpi-val">${res.objScore} / ${res.objTotal}</div><div class="kpi-label">客观题实测得分（阅读 45 + 听力 40）</div></div>
           <div class="kpi-cell"><div class="kpi-val">${res.readCorrect} / ${res.readTotal}</div><div class="kpi-label">阅读答对题数</div></div>
           <div class="kpi-cell"><div class="kpi-val">${res.listenCorrect} / ${res.listenTotal}</div><div class="kpi-label">听力答对题数</div></div>
           <div class="kpi-cell"><div class="kpi-val">${examWriting.wordCount} 词</div><div class="kpi-label">写作字数（要求 ≥100 词）</div></div>
