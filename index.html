@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOEFL Prep Studio · 托福课程全真刷题台</title>
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <div class="topbar-left">
+      <button type="button" class="icon-btn mobile-only" id="btnToggleSidebar" aria-label="展开题库目录">目录</button>
+      <a href="#practice" class="brand" id="brandHome">TOEFL Prep Studio</a>
+      <span class="topbar-sep"></span>
+      <nav class="nav-segmented" role="tablist" aria-label="主功能切换">
+        <button type="button" class="seg-btn active" data-view="practice" role="tab" aria-selected="true">优先级刷题</button>
+        <button type="button" class="seg-btn" data-view="exam" role="tab" aria-selected="false">60分钟模考</button>
+        <button type="button" class="seg-btn" data-view="mistakes" role="tab" aria-selected="false">错题本 <span class="tab-count" id="navMistakeCount">0</span></button>
+        <button type="button" class="seg-btn" data-view="stats" role="tab" aria-selected="false">学习统计</button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <div class="mode-switch" id="practiceControls" title="选择刷题判分节奏">
+        <button type="button" class="mini-seg active" data-grading="instant">即时判分</button>
+        <button type="button" class="mini-seg" data-grading="submit">整篇交卷</button>
+      </div>
+      <label class="lock-toggle" id="singlePlayWrap" title="开启后每条听力音频只允许完整播放一遍，还原考场单遍外放">
+        <input type="checkbox" id="chkSinglePlay" checked />
+        <span>考场单遍锁</span>
+      </label>
+      <span class="save-indicator" id="saveIndicator" aria-live="polite">已同步本地</span>
+    </div>
+  </header>
+
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar" aria-label="题库优先级导航">
+      <div class="sidebar-top">
+        <div class="filter-row">
+          <select id="filterPriority" class="select-input" aria-label="按优先级筛选">
+            <option value="ALL">全部优先级 (P0 → P4)</option>
+          </select>
+        </div>
+        <div class="filter-tabs" role="group" aria-label="状态筛选">
+          <button type="button" class="ftab active" data-filter="all">全部</button>
+          <button type="button" class="ftab" data-filter="todo">未完成</button>
+          <button type="button" class="ftab" data-filter="wrong">有错题</button>
+          <button type="button" class="ftab" data-filter="starred">已标星</button>
+        </div>
+      </div>
+
+      <div class="task-list" id="taskList"></div>
+
+      <div class="sidebar-footer">
+        <div class="ext-title">网站长篇听力外链备查</div>
+        <div id="extLinks" class="ext-links"></div>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <main class="workspace" id="workspace">
+      <div class="loading-state">正在加载全量考纲题库（600 道客观题 + 6 道写作 + 126 条原声音频）...</div>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
